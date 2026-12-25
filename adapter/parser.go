@@ -167,6 +167,13 @@ func ParseProxy(mapping map[string]any, options ...ProxyOption) (C.Proxy, error)
 			break
 		}
 		proxy, err = outbound.NewMieru(*mieruOption)
+	case "tsubasa":
+		tsubasaOption := &outbound.TsubasaOption{BasicOption: basicOption}
+		err = decoder.Decode(mapping, tsubasaOption)
+		if err != nil {
+			break
+		}
+		proxy, err = outbound.NewTsubasa(*tsubasaOption)
 	case "anytls":
 		anytlsOption := &outbound.AnyTLSOption{BasicOption: basicOption}
 		err = decoder.Decode(mapping, anytlsOption)
