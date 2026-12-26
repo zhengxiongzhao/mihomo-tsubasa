@@ -179,13 +179,28 @@ jobs:
         run: git push origin "HEAD:${BRANCH}"
 
       - name: Tag and push release
-        if: ${{ github.event.inputs.skip_release != 'true' && (steps.merge.outputs.merged == 'true' || steps.tsubasa.outputs.updated == 'true') }}
+        if: ${{ github.event.inputs.skip_release != 'true' }}
         env:
           BASE_TAG: ${{ steps.upstream.outputs.tag }}
+          MERGED: ${{ steps.merge.outputs.merged }}
+          UPDATED: ${{ steps.tsubasa.outputs.updated }}
         run: |
           git fetch origin --tags --force
           if [ -n "$(git tag -l 'tsubasa-v*' --points-at HEAD)" ]; then
             echo "HEAD already has a tsubasa tag, skip tagging"
+            exit 0
+          fi
+
+          SHOULD_TAG=false
+          if [ "$MERGED" = "true" ] || [ "$UPDATED" = "true" ]; then
+            SHOULD_TAG=true
+          fi
+          if [ -z "$(git tag -l 'tsubasa-v*')" ]; then
+            echo "No tsubasa release tag exists yet, create the first one"
+            SHOULD_TAG=true
+          fi
+          if [ "$SHOULD_TAG" != "true" ]; then
+            echo "No upstream or tsubasa changes, skip tagging"
             exit 0
           fi
 
