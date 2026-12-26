@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"runtime/debug"
 	"strconv"
 	"sync"
 	"time"
@@ -44,10 +45,36 @@ type TsubasaOption struct {
 	LookName   string `proxy:"look-name,omitempty"`
 	Paths      int    `proxy:"paths,omitempty"`
 	Calibrate  *bool  `proxy:"calibrate,omitempty"`
+	MaxRate    string `proxy:"max-rate,omitempty"`
+	CC         bool   `proxy:"cc,omitempty"`
+	Hop        string `proxy:"hop,omitempty"`
+	Transport  string `proxy:"transport,omitempty"`
+	BlockIPv6  bool   `proxy:"block-ipv6,omitempty"`
+
+	maxRate int64         `proxy:"-"`
+	hop     time.Duration `proxy:"-"`
 }
 
 type tsubasaNoopPacketIO struct {
 	wake chan struct{}
+}
+
+// streamSendBufferFor / connWindowFor scale what a stream may hold ahead of its
+// writer with the Go memory limit (0 = the stream layer's own 8 MB / 32 MB).
+func streamSendBufferFor(limit int64) int {
+	const own = 8 << 20
+	if limit/32 >= own {
+		return 0
+	}
+	return int(max(limit/32, 64<<10))
+}
+
+func connWindowFor(limit int64) uint64 {
+	const own = 32 << 20
+	if limit/4 >= own {
+		return 0
+	}
+	return uint64(max(limit/4, 256<<10))
 }
 
 func (p *tsubasaNoopPacketIO) WakeRead() {
@@ -140,6 +167,21 @@ func NewTsubasa(option TsubasaOption) (*Tsubasa, error) {
 	if option.Password == "" {
 		return nil, errors.New("tsubasa: password is required")
 	}
+	maxRate, err := relay.ParseRate(option.MaxRate)
+	if err != nil {
+		return nil, fmt.Errorf("tsubasa node %s: %w", option.Name, err)
+	}
+	option.maxRate = maxRate
+	hop, err := relay.ParseHop(option.Hop)
+	if err != nil {
+		return nil, fmt.Errorf("tsubasa node %s: %w", option.Name, err)
+	}
+	option.hop = hop
+	switch option.Transport {
+	case "", "udp", "faketcp", "auto":
+	default:
+		return nil, fmt.Errorf("tsubasa node %s: invalid transport %q (want udp, faketcp, or auto)", option.Name, option.Transport)
+	}
 	addr := net.JoinHostPort(option.Server, strconv.Itoa(option.Port))
 	return &Tsubasa{
 		Base: NewBase(BaseOption{
@@ -197,6 +239,15 @@ func (t *Tsubasa) ensureClient(ctx context.Context) (*relay.Client, error) {
 			LookName:   t.option.LookName,
 			Reorder:    true,
 			Paths:      paths,
+			MaxRate:    t.option.maxRate,
+			CC:         t.option.CC,
+			Measure:    t.option.CC,
+			Hop:        t.option.hop,
+			Transport:  t.option.Transport,
+			BlockIPv6:  t.option.BlockIPv6,
+			// Hold less per stream where the process is told to keep within a memory limit (as yamabiko does).
+			StreamSendBuffer: streamSendBufferFor(debug.SetMemoryLimit(-1)),
+			ConnWindow:       connWindowFor(debug.SetMemoryLimit(-1)),
 			// Bind the wire to the physical interface under TUN, or its own packets are routed back into the tunnel.
 			Control: dialer.ICMPControl(udpAddr.AddrPort().Addr()),
 		}
