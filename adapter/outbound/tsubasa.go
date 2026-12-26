@@ -10,6 +10,7 @@ import (
 	"time"
 
 	N "github.com/metacubex/mihomo/common/net"
+	"github.com/metacubex/mihomo/component/dialer"
 	C "github.com/metacubex/mihomo/constant"
 
 	"github.com/AFK-in-RL/tsubasa/crypto"
@@ -20,11 +21,11 @@ import (
 
 type Tsubasa struct {
 	*Base
-	option *TsubasaOption
-	mu     sync.Mutex
-	ctx    context.Context
-	cancel context.CancelFunc
-	client *relay.Client
+	option   *TsubasaOption
+	mu       sync.Mutex
+	ctx      context.Context
+	cancel   context.CancelFunc
+	client   *relay.Client
 	startErr error
 }
 
@@ -196,6 +197,8 @@ func (t *Tsubasa) ensureClient(ctx context.Context) (*relay.Client, error) {
 			LookName:   t.option.LookName,
 			Reorder:    true,
 			Paths:      paths,
+			// Bind the wire to the physical interface under TUN, or its own packets are routed back into the tunnel.
+			Control: dialer.ICMPControl(udpAddr.AddrPort().Addr()),
 		}
 		c = relay.NewPacketClient(&tsubasaNoopPacketIO{wake: make(chan struct{}, 1)}, []*net.UDPAddr{udpAddr}, cfg, 15*time.Second)
 		cctx, cancel := context.WithCancel(context.Background())
@@ -255,6 +258,11 @@ func (t *Tsubasa) ListenPacketContext(ctx context.Context, metadata *C.Metadata)
 	}
 	if !c.DatagramsAvailable() {
 		return nil, errors.New("tsubasa server does not support datagrams")
+	}
+	// Fake-ip clears DstIP before dialing; ResolveUDP fills the real one back so the
+	// reply address maps to the NAT table, otherwise UDP responses never reach the app.
+	if err := t.ResolveUDP(ctx, metadata); err != nil {
+		return nil, err
 	}
 	flow, err := c.OpenUDP(metadata.RemoteAddress())
 	if err != nil {
