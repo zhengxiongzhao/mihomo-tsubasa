@@ -2,7 +2,7 @@ name: Sync Upstream & tsubasa
 
 on:
   schedule:
-    - cron: '0 19 * * *' # 03:00 Asia/Shanghai daily
+    - cron: '0 1 * * 5' # Friday 09:00 Asia/Shanghai
   workflow_dispatch:
     inputs:
       upstream_tag:
