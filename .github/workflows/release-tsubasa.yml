@@ -1,0 +1,107 @@
+name: Release tsubasa
+
+on:
+  push:
+    tags:
+      - 'tsubasa-v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { goos: linux, goarch: amd64, goamd64: v1, output: amd64-compatible }
+          - { goos: linux, goarch: amd64, goamd64: v3, output: amd64 }
+          - { goos: linux, goarch: arm64, output: arm64 }
+          - { goos: linux, goarch: arm, goarm: '7', output: armv7 }
+          - { goos: darwin, goarch: amd64, output: amd64 }
+          - { goos: darwin, goarch: arm64, output: arm64 }
+          - { goos: windows, goarch: amd64, output: amd64 }
+          - { goos: windows, goarch: arm64, output: arm64 }
+    steps:
+      - name: Verify tag ref
+        run: |
+          if [ "${{ github.ref_type }}" != "tag" ]; then
+            echo "::error::Run this workflow on a tag ref (current: ${{ github.ref_name }})"
+            exit 1
+          fi
+          case "${GITHUB_REF_NAME}" in
+            tsubasa-v*) ;;
+            *)
+              echo "::error::Tag ${GITHUB_REF_NAME} does not start with tsubasa-v"
+              exit 1
+              ;;
+          esac
+
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          check-latest: true
+
+      - name: Set variables
+        run: |
+          echo "VERSION=${GITHUB_REF_NAME,,}" >> "$GITHUB_ENV"
+          echo "BUILDTIME=$(date '+%Y-%m-%d %H:%M:%S %Z')" >> "$GITHUB_ENV"
+
+      - name: Build
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          GOAMD64: ${{ matrix.goamd64 }}
+          GOARM: ${{ matrix.goarm }}
+          CGO_ENABLED: '0'
+          GOTOOLCHAIN: local
+        run: |
+          go build -v -tags "with_gvisor" -trimpath \
+            -ldflags "-extldflags --static -X 'github.com/metacubex/mihomo/constant.Version=${VERSION}' -X 'github.com/metacubex/mihomo/constant.BuildTime=${BUILDTIME}' -w -s -buildid="
+          if [ "${{ matrix.goos }}" = "windows" ]; then
+            cp mihomo.exe "mihomo-${{ matrix.goos }}-${{ matrix.output }}.exe"
+            zip "mihomo-${{ matrix.goos }}-${{ matrix.output }}-${VERSION}.zip" "mihomo-${{ matrix.goos }}-${{ matrix.output }}.exe"
+            rm -f mihomo.exe "mihomo-${{ matrix.goos }}-${{ matrix.output }}.exe"
+          else
+            gzip -c mihomo > "mihomo-${{ matrix.goos }}-${{ matrix.output }}-${VERSION}.gz"
+            rm -f mihomo
+          fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mihomo-${{ matrix.goos }}-${{ matrix.output }}
+          path: mihomo-*
+          if-no-files-found: error
+          retention-days: 3
+
+  release:
+    needs: [build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: bin/
+          merge-multiple: true
+
+      - name: Checksums
+        run: |
+          cd bin
+          find . -type f -not -name 'checksums.*' | sort | xargs sha256sum > checksums.txt
+          cat checksums.txt
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: ${{ github.ref_name }}
+          files: bin/*
+          generate_release_notes: true
+          fail_on_unmatched_files: true
