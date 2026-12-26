@@ -3,7 +3,7 @@ name: Release tsubasa
 on:
   push:
     tags:
-      - 'tsubasa-v*'
+      - 'mihomo-tsubasa-v*'
   workflow_dispatch:
 
 permissions:
@@ -36,9 +36,9 @@ jobs:
             exit 1
           fi
           case "${GITHUB_REF_NAME}" in
-            tsubasa-v*) ;;
+            mihomo-tsubasa-v*) ;;
             *)
-              echo "::error::Tag ${GITHUB_REF_NAME} does not start with tsubasa-v"
+              echo "::error::Tag ${GITHUB_REF_NAME} does not start with mihomo-tsubasa-v"
               exit 1
               ;;
           esac
@@ -67,18 +67,19 @@ jobs:
           go build -v -tags "with_gvisor" -trimpath \
             -ldflags "-extldflags --static -X 'github.com/metacubex/mihomo/constant.Version=${VERSION}' -X 'github.com/metacubex/mihomo/constant.BuildTime=${BUILDTIME}' -w -s -buildid="
           if [ "${{ matrix.goos }}" = "windows" ]; then
-            cp mihomo.exe "mihomo-${{ matrix.goos }}-${{ matrix.output }}.exe"
-            zip "mihomo-${{ matrix.goos }}-${{ matrix.output }}-${VERSION}.zip" "mihomo-${{ matrix.goos }}-${{ matrix.output }}.exe"
-            rm -f mihomo.exe "mihomo-${{ matrix.goos }}-${{ matrix.output }}.exe"
+            cp mihomo.exe "mihomo-tsubasa-${{ matrix.goos }}-${{ matrix.output }}.exe"
+            zip "mihomo-tsubasa-${{ matrix.goos }}-${{ matrix.output }}-${VERSION}.zip" "mihomo-tsubasa-${{ matrix.goos }}-${{ matrix.output }}.exe"
+            rm -f mihomo.exe "mihomo-tsubasa-${{ matrix.goos }}-${{ matrix.output }}.exe"
           else
-            gzip -c mihomo > "mihomo-${{ matrix.goos }}-${{ matrix.output }}-${VERSION}.gz"
-            rm -f mihomo
+            mv mihomo "mihomo-tsubasa-${{ matrix.goos }}-${{ matrix.output }}"
+            gzip -c "mihomo-tsubasa-${{ matrix.goos }}-${{ matrix.output }}" > "mihomo-tsubasa-${{ matrix.goos }}-${{ matrix.output }}-${VERSION}.gz"
+            rm -f "mihomo-tsubasa-${{ matrix.goos }}-${{ matrix.output }}"
           fi
 
       - uses: actions/upload-artifact@v7
         with:
-          name: mihomo-${{ matrix.goos }}-${{ matrix.output }}
-          path: mihomo-*
+          name: mihomo-tsubasa-${{ matrix.goos }}-${{ matrix.output }}
+          path: mihomo-tsubasa-*
           if-no-files-found: error
           retention-days: 3
 
@@ -101,7 +102,7 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.ref_name }}
-          name: ${{ github.ref_name }}
+          name: mihomo-tsubasa
           files: bin/*
           generate_release_notes: true
           fail_on_unmatched_files: true

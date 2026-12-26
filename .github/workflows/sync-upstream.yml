@@ -186,7 +186,7 @@ jobs:
           UPDATED: ${{ steps.tsubasa.outputs.updated }}
         run: |
           git fetch origin --tags --force
-          if [ -n "$(git tag -l 'tsubasa-v*' --points-at HEAD)" ]; then
+          if [ -n "$(git tag -l 'mihomo-tsubasa-v*' --points-at HEAD)" ]; then
             echo "HEAD already has a tsubasa tag, skip tagging"
             exit 0
           fi
@@ -195,7 +195,7 @@ jobs:
           if [ "$MERGED" = "true" ] || [ "$UPDATED" = "true" ]; then
             SHOULD_TAG=true
           fi
-          if [ -z "$(git tag -l 'tsubasa-v*')" ]; then
+          if [ -z "$(git tag -l 'mihomo-tsubasa-v*')" ]; then
             echo "No tsubasa release tag exists yet, create the first one"
             SHOULD_TAG=true
           fi
@@ -206,10 +206,10 @@ jobs:
 
           BASE="${BASE_TAG#v}"
           i=1
-          while git rev-parse -q --verify "refs/tags/tsubasa-v${BASE}.${i}" >/dev/null; do
+          while git rev-parse -q --verify "refs/tags/mihomo-tsubasa-v${BASE}.${i}" >/dev/null; do
             i=$((i+1))
           done
-          NEW_TAG="tsubasa-v${BASE}.${i}"
+          NEW_TAG="mihomo-tsubasa-v${BASE}.${i}"
           git tag "$NEW_TAG"
           git push origin "$NEW_TAG"
           echo "Pushed tag ${NEW_TAG}; release workflow will start from it"
